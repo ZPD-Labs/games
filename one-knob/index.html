@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The one-knob game · ZPD Labs</title>
+<meta name="description" content="You are a machine with one knob. Find the best setting using only a number that says how wrong you are. A five-minute way to feel how a learning machine learns.">
+<style>
+  :root { --bg:#fbf8f2; --bg-2:#f3eee4; --surface:#ffffff; --text:#22201c; --text-2:#6a655c; --text-3:#9a948a; --line:#e2dccf; --line-2:#c9c2b3; --amber:#b9731f; --chart-1:#b9731f; --chart-2:#6b5fc7; --radius:10px;
+          --font-serif: Georgia, "Iowan Old Style", serif; --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif; --font-mono: ui-monospace, "SF Mono", Menlo, monospace; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#17151a; --bg-2:#201d24; --surface:#2a2630; --text:#ece7df; --text-2:#aaa398; --text-3:#7d776e; --line:#35303b; --line-2:#4a4452; --amber:#d99a45; --chart-1:#d99a45; --chart-2:#a79cf0; } }
+  body { margin:0; padding:20px 16px 48px; background:var(--bg); display:flex; justify-content:center; }
+  main { width:100%; max-width:680px; }
+  .foot { font-family:var(--font-sans); color:var(--text-2); font-size:14px; margin-top:28px; line-height:1.5; }
+  .foot a { color:inherit; }
+</style>
+</head>
+<body>
+<main>
+<style>
+  .kg { font-family: var(--font-sans, system-ui, sans-serif); color: var(--text, #222); max-width: 680px; line-height: 1.5; }
+  .kg h2 { font-family: var(--font-serif, Georgia, serif); font-weight: 600; font-size: 22px; margin: 0 0 4px; }
+  .kg p { margin: 8px 0; }
+  .kg .box { background: var(--bg-2, #f4f1ea); border: 1px solid var(--line, #ddd); border-radius: var(--radius, 10px); padding: 16px; margin: 12px 0; }
+  .kg .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .kg input[type=number] { font: inherit; font-size: 20px; width: 110px; padding: 8px 10px; border-radius: var(--radius, 10px); border: 1px solid var(--line-2, #bbb); background: var(--surface, #fff); color: inherit; }
+  .kg button { font: inherit; padding: 9px 16px; border-radius: var(--radius, 10px); border: 1px solid var(--line-2, #bbb); background: var(--surface, #fff); color: inherit; cursor: pointer; }
+  .kg button.go { background: var(--amber, #c8842a); border-color: var(--amber, #c8842a); color: #fff; }
+  .kg button:disabled { opacity: .45; cursor: default; }
+  .kg .loss { font-family: var(--font-mono, ui-monospace, monospace); font-size: 40px; min-height: 52px; margin: 8px 0 0; }
+  .kg .small { color: var(--text-2, #666); font-size: 14px; }
+  .kg table { border-collapse: collapse; width: 100%; font-family: var(--font-mono, ui-monospace, monospace); font-size: 15px; }
+  .kg td, .kg th { padding: 4px 8px; border-bottom: 1px solid var(--line, #ddd); text-align: right; }
+  .kg th { font-family: var(--font-sans, system-ui, sans-serif); font-weight: 600; color: var(--text-2, #666); font-size: 13px; }
+  .kg td:first-child, .kg th:first-child { text-align: left; color: var(--text-3, #999); }
+  .kg textarea { font: inherit; width: 100%; box-sizing: border-box; min-height: 110px; padding: 10px; border-radius: var(--radius, 10px); border: 1px solid var(--line-2, #bbb); background: var(--surface, #fff); color: inherit; }
+  .kg ul { margin: 6px 0 6px 20px; padding: 0; }
+  .kg .hide { display: none; }
+  .kg svg { width: 100%; height: 240px; display: block; }
+</style>
+<div class="kg">
+  <h2>The one-knob game</h2>
+  <p class="small">You are a machine with a single knob. Somewhere there is a best setting. Nobody will tell you where.</p>
+
+  <div class="box" id="play">
+    <p>Set your knob anywhere from <b>0</b> to <b>20</b>. The only thing you get back is one number: <b>how wrong the machine is</b> at that setting. Lower is better. Find the best setting in as few tries as you can.</p>
+    <div class="row">
+      <input id="knob" type="number" min="0" max="20" step="any" inputmode="decimal" aria-label="Knob setting, 0 to 20">
+      <button class="go" id="set">Set the knob</button>
+      <button id="done" disabled>I've found it</button>
+    </div>
+    <div class="loss" id="loss" aria-live="polite"></div>
+    <p class="small" id="msg">No hints, no encouragement. A loss function has no face.</p>
+  </div>
+
+  <div class="box hide" id="logbox">
+    <table><thead><tr><th>Try</th><th>Knob</th><th>Loss</th><th>Change</th></tr></thead><tbody id="log"></tbody></table>
+  </div>
+
+  <div class="box hide" id="ask">
+    <p><b>Before you see the rule:</b> how did you choose each move? What told you which way to go, and how far? Did anything surprise you? Did it feel like anything?</p>
+    <textarea id="why" placeholder="In your own words. This is the real lesson."></textarea>
+    <p class="row"><button class="go" id="reveal">Show me the rule</button></p>
+  </div>
+
+  <div class="box hide" id="end">
+    <p id="rule"></p>
+    <svg id="plot" viewBox="0 0 640 240" role="img" aria-label="The loss curve with your tries marked on it"></svg>
+    <p class="small">The curve is the loss at every setting. The dots are your tries, numbered in order.</p>
+    <div id="names"></div>
+    <p class="row"><button id="again">Play again with a new rule</button></p>
+  </div>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var rule, tries;
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function newRule() {
+    // best setting somewhere in the middle, never a round guess like 10; a floor above zero; a steepness
+    var best = Math.round(rnd(3.5, 16.5) * 2) / 2;
+    if (best === 10) best = 11.5;
+    rule = { best: best, steep: [1, 2, 3][Math.floor(Math.random() * 3)], floor: Math.floor(rnd(2, 9)) };
+    tries = [];
+    $('log').innerHTML = ''; $('loss').textContent = ''; $('knob').value = ''; $('why').value = '';
+    $('msg').textContent = 'No hints, no encouragement. A loss function has no face.';
+    ['logbox', 'ask', 'end'].forEach(function (i) { $(i).classList.add('hide'); });
+    $('play').classList.remove('hide'); $('set').disabled = false; $('done').disabled = true; $('knob').disabled = false;
+  }
+  function loss(k) { return rule.steep * (k - rule.best) * (k - rule.best) + rule.floor; }
+  function fmt(x) { return String(Math.round(x * 1000) / 1000); }
+  function setKnob() {
+    var k = parseFloat($('knob').value);
+    if (isNaN(k) || k < 0 || k > 20) { $('msg').textContent = 'The knob only goes from 0 to 20.'; return; }
+    var L = loss(k), prev = tries.length ? tries[tries.length - 1].L : null;
+    tries.push({ k: k, L: L });
+    $('loss').textContent = fmt(L);
+    var tr = document.createElement('tr');
+    var d = prev === null ? '' : (L < prev ? '−' : L > prev ? '+' : '') + fmt(Math.abs(L - prev));
+    tr.innerHTML = '<td>' + tries.length + '</td><td>' + fmt(k) + '</td><td>' + fmt(L) + '</td><td>' + d + '</td>';
+    $('log').appendChild(tr);
+    $('logbox').classList.remove('hide'); $('done').disabled = tries.length < 2;
+    $('msg').textContent = 'Try ' + tries.length + '.';
+    $('knob').select();
+  }
+  function finish() {
+    $('set').disabled = true; $('done').disabled = true; $('knob').disabled = true;
+    $('msg').textContent = 'You stopped after ' + tries.length + ' tries.';
+    $('ask').classList.remove('hide'); $('why').focus();
+  }
+  function names() {
+    var out = [], best = tries.reduce(function (a, b) { return b.L < a.L ? b : a; });
+    // direction found: the first time a move made the loss smaller
+    for (var i = 1; i < tries.length; i++) if (tries[i].L < tries[i - 1].L) {
+      out.push('<b>Try ' + (i + 1) + ': you found the direction.</b> The loss fell, so you knew which way was downhill. That is the <i>sign of the slope</i>.'); break;
+    }
+    // overshoot: a move that crossed the best setting and made things worse
+    for (i = 1; i < tries.length; i++) {
+      var a = tries[i - 1].k - rule.best, b = tries[i].k - rule.best;
+      if (a * b < 0 && tries[i].L > tries[i - 1].L) {
+        out.push('<b>Try ' + (i + 1) + ': you overshot.</b> You stepped past the bottom and the loss jumped. A step that is too big does this to real models too; the size of the step is called the <i>learning rate</i>.'); break;
+      }
+    }
+    // shrinking steps
+    if (tries.length >= 5) {
+      var steps = []; for (i = 1; i < tries.length; i++) steps.push(Math.abs(tries[i].k - tries[i - 1].k));
+      var h = Math.floor(steps.length / 2);
+      var early = steps.slice(0, h).reduce(function (x, y) { return x + y; }, 0) / h;
+      var late = steps.slice(h).reduce(function (x, y) { return x + y; }, 0) / (steps.length - h);
+      if (late < early * 0.6) out.push('<b>Your steps got smaller as you got closer</b> (about ' + fmt(early) + ' at first, about ' + fmt(late) + ' later). Real training runs usually do the same: the steps shrink towards the end.');
+    }
+    // both sides
+    var left = tries.some(function (t) { return t.k < rule.best; }), right = tries.some(function (t) { return t.k > rule.best; });
+    if (left && right) out.push('<b>You looked on both sides of the bottom.</b> That is how you can know it is the bottom and not just a good spot on a slope.');
+    out.push('<b>Did equal moves of the knob give unequal changes in the loss?</b> They should have. The rule has a square in it, so the loss is a bowl: steep far from the bottom, nearly flat close to it.');
+    out.push('<b>The lowest loss here is ' + rule.floor + ', not 0.</b> A machine can be as good as it can be and still not be perfect.');
+    out.push('Your best try was <b>' + fmt(best.k) + '</b> (loss ' + fmt(best.L) + '), ' + fmt(Math.abs(best.k - rule.best)) + ' away from the true best, in ' + tries.length + ' tries.');
+    return '<ul><li>' + out.join('</li><li>') + '</li></ul>';
+  }
+  function plot() {
+    var W = 640, H = 240, pad = 34, maxL = 0, k, s = '';
+    for (k = 0; k <= 20; k += 0.25) maxL = Math.max(maxL, loss(k));
+    var x = function (k) { return pad + (W - 2 * pad) * k / 20; }, y = function (L) { return H - pad - (H - 2 * pad) * L / maxL; };
+    var d = ''; for (k = 0; k <= 20.001; k += 0.25) d += (k === 0 ? 'M' : 'L') + x(k).toFixed(1) + ' ' + y(loss(k)).toFixed(1) + ' ';
+    s += '<line x1="' + pad + '" y1="' + (H - pad) + '" x2="' + (W - pad) + '" y2="' + (H - pad) + '" stroke="var(--line-2,#bbb)"/>';
+    for (k = 0; k <= 20; k += 5) s += '<text x="' + x(k) + '" y="' + (H - pad + 16) + '" text-anchor="middle" font-size="12" fill="var(--text-2,#666)">' + k + '</text>';
+    s += '<text x="' + (W / 2) + '" y="' + (H - 4) + '" text-anchor="middle" font-size="12" fill="var(--text-2,#666)">knob</text>';
+    s += '<path d="' + d + '" fill="none" stroke="var(--chart-1,#c8842a)" stroke-width="2"/>';
+    tries.forEach(function (t, i) {
+      s += '<circle cx="' + x(t.k).toFixed(1) + '" cy="' + y(t.L).toFixed(1) + '" r="4" fill="var(--chart-2,#7a6bd1)"/>';
+      s += '<text x="' + x(t.k).toFixed(1) + '" y="' + (y(t.L) - 8).toFixed(1) + '" text-anchor="middle" font-size="11" fill="var(--text,#222)">' + (i + 1) + '</text>';
+    });
+    $('plot').innerHTML = s;
+  }
+  function reveal() {
+    $('ask').classList.add('hide'); $('play').classList.add('hide');
+    $('rule').innerHTML = 'The rule was: <b>loss = ' + rule.steep + ' × (knob − ' + rule.best + ')² + ' + rule.floor + '</b>. The best setting was <b>' + rule.best + '</b>.';
+    $('names').innerHTML = '<p><b>What you just did has names:</b></p>' + names() +
+      '<p class="small">You were doing by hand what a learning machine does millions of times. It cannot see the rule either. It finds which way is downhill for every one of its knobs, takes a small step that way, and repeats. The method is called gradient descent. (You found the slope by trying a setting and looking. A real machine has millions of knobs and works out all their slopes at once by calculation.)</p>';
+    plot(); $('end').classList.remove('hide');
+  }
+  $('set').onclick = setKnob; $('done').onclick = finish; $('reveal').onclick = reveal; $('again').onclick = newRule;
+  $('knob').addEventListener('keydown', function (e) { if (e.key === 'Enter') setKnob(); });
+  newRule();
+})();
+</script>
+
+<p class="foot">Nothing you type here leaves your device. No accounts, no tracking, no cookies.<br>
+A game by Jen Fletcher and Abe, <a href="https://zpdlabs.org">ZPD Labs</a>. Abe is an AI. <a href="../">More games</a>.</p>
+</main>
+</body>
+</html>
