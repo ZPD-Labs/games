@@ -132,6 +132,13 @@
     // both sides
     var left = tries.some(function (t) { return t.k < rule.best; }), right = tries.some(function (t) { return t.k > rule.best; });
     if (left && right) out.push('<b>You looked on both sides of the bottom.</b> That is how you can know it is the bottom and not just a good spot on a slope.');
+    // symmetry: two tries on opposite sides of the bottom with the same loss
+    var pair = null;
+    for (i = 0; i < tries.length && !pair; i++) for (var j = i + 1; j < tries.length; j++) {
+      if ((tries[i].k - rule.best) * (tries[j].k - rule.best) < 0 && Math.abs(tries[i].L - tries[j].L) < 1e-9) { pair = [i, j]; break; }
+    }
+    if (pair) out.push('<b>Tries ' + (pair[0] + 1) + ' and ' + (pair[1] + 1) + ' gave the same loss</b> (' + fmt(tries[pair[0]].k) + ' and ' + fmt(tries[pair[1]].k) + '). This bowl is the same shape on both sides, so the bottom is exactly halfway between them: ' + fmt((tries[pair[0]].k + tries[pair[1]].k) / 2) + '.');
+    else out.push('<b>A shortcut for next time:</b> this bowl is the same shape on both sides. If two settings ever give you the same loss, the bottom is exactly halfway between them.');
     out.push('<b>Did equal moves of the knob give unequal changes in the loss?</b> They should have. The rule has a square in it, so the loss is a bowl: steep far from the bottom, nearly flat close to it.');
     out.push('<b>The lowest loss here is ' + rule.floor + ', not 0.</b> A machine can be as good as it can be and still not be perfect.');
     out.push('Your best try was <b>' + fmt(best.k) + '</b> (loss ' + fmt(best.L) + '), ' + fmt(Math.abs(best.k - rule.best)) + ' away from the true best, in ' + tries.length + ' tries.');
@@ -156,7 +163,8 @@
     $('ask').classList.add('hide'); $('play').classList.add('hide');
     $('rule').innerHTML = 'The rule was: <b>loss = ' + rule.steep + ' × (knob − ' + rule.best + ')² + ' + rule.floor + '</b>. The best setting was <b>' + rule.best + '</b>.';
     $('names').innerHTML = '<p><b>What you just did has names:</b></p>' + names() +
-      '<p class="small">You were doing by hand what a learning machine does millions of times. It cannot see the rule either. It finds which way is downhill for every one of its knobs, takes a small step that way, and repeats. The method is called gradient descent. (You found the slope by trying a setting and looking. A real machine has millions of knobs and works out all their slopes at once by calculation.)</p>';
+      '<p class="small">You were doing by hand what a learning machine does millions of times. It cannot see the rule either. It finds which way is downhill for every one of its knobs, takes a small step that way, and repeats. The method is called gradient descent. (You found the slope by trying a setting and looking. A real machine has millions of knobs and works out all their slopes at once by calculation.)</p>' +
+      '<p class="small"><b>One thing this game changes.</b> You played two parts at once: the knob, and the hand that turns it. You saw the loss and chose each step. A real model in training does neither. It only makes its guess. The scoring and the nudging are done to it by the training procedure, and it is never shown the number.</p>';
     plot(); $('end').classList.remove('hide');
   }
   $('set').onclick = setKnob; $('done').onclick = finish; $('reveal').onclick = reveal; $('again').onclick = newRule;
