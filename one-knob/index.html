@@ -36,6 +36,8 @@
   .kg textarea { font: inherit; width: 100%; box-sizing: border-box; min-height: 110px; padding: 10px; border-radius: var(--radius, 10px); border: 1px solid var(--line-2, #bbb); background: var(--surface, #fff); color: inherit; }
   .kg ul { margin: 6px 0 6px 20px; padding: 0; }
   .kg .hide { display: none; }
+  .kg details { margin: 8px 0; }
+  .kg summary { cursor: pointer; }
   .kg svg { width: 100%; height: 240px; display: block; }
 </style>
 <div class="kg">
@@ -66,7 +68,7 @@
   <div class="box hide" id="end">
     <p id="rule"></p>
     <svg id="plot" viewBox="0 0 640 240" role="img" aria-label="The loss curve with your tries marked on it"></svg>
-    <p class="small">The curve is the loss at every setting. The dots are your tries, numbered in order.</p>
+    <p class="small">The curve is the loss at every setting: higher up means more wrong. The dots are your tries, numbered in order.</p>
     <div id="names"></div>
     <p class="row"><button id="again">Play again with a new rule</button></p>
   </div>
@@ -109,40 +111,38 @@
     $('ask').classList.remove('hide'); $('why').focus();
   }
   function names() {
-    var out = [], best = tries.reduce(function (a, b) { return b.L < a.L ? b : a; });
-    // direction found: the first time a move made the loss smaller
-    for (var i = 1; i < tries.length; i++) if (tries[i].L < tries[i - 1].L) {
-      out.push('<b>Try ' + (i + 1) + ': you found the direction.</b> The loss fell, so you knew which way was downhill. That is the <i>sign of the slope</i>.'); break;
+    var ev = [], more = [], best = tries.reduce(function (a, b) { return b.L < a.L ? b : a; }), i;
+    function ul(list) { return '<ul><li>' + list.join('</li><li>') + '</li></ul>'; }
+    function avg(list) { return list.reduce(function (x, y) { return x + y; }, 0) / list.length; }
+    for (i = 1; i < tries.length; i++) if (tries[i].L < tries[i - 1].L) {
+      ev.push([i + 1, '<b>Try ' + (i + 1) + ': you found the direction.</b> The loss fell, so you knew which way was downhill. That is the <i>sign of the slope</i>.']); break;
     }
-    // overshoot: a move that crossed the best setting and made things worse
     for (i = 1; i < tries.length; i++) {
       var a = tries[i - 1].k - rule.best, b = tries[i].k - rule.best;
       if (a * b < 0 && tries[i].L > tries[i - 1].L) {
-        out.push('<b>Try ' + (i + 1) + ': you overshot.</b> You stepped past the bottom and the loss jumped. A step that is too big does this to real models too; the size of the step is called the <i>learning rate</i>.'); break;
+        ev.push([i + 1, '<b>Try ' + (i + 1) + ': you overshot.</b> You stepped past the bottom and the loss jumped. A step that is too big does this to real models too; the size of the step is called the <i>learning rate</i>.']); break;
       }
     }
-    // shrinking steps
-    if (tries.length >= 5) {
-      var steps = []; for (i = 1; i < tries.length; i++) steps.push(Math.abs(tries[i].k - tries[i - 1].k));
-      var h = Math.floor(steps.length / 2);
-      var early = steps.slice(0, h).reduce(function (x, y) { return x + y; }, 0) / h;
-      var late = steps.slice(h).reduce(function (x, y) { return x + y; }, 0) / (steps.length - h);
-      if (late < early * 0.6) out.push('<b>Your steps got smaller as you got closer</b> (about ' + fmt(early) + ' at first, about ' + fmt(late) + ' later). Real training runs usually do the same: the steps shrink towards the end.');
-    }
-    // both sides
-    var left = tries.some(function (t) { return t.k < rule.best; }), right = tries.some(function (t) { return t.k > rule.best; });
-    if (left && right) out.push('<b>You looked on both sides of the bottom.</b> That is how you can know it is the bottom and not just a good spot on a slope.');
-    // symmetry: two tries on opposite sides of the bottom with the same loss
     var pair = null;
     for (i = 0; i < tries.length && !pair; i++) for (var j = i + 1; j < tries.length; j++) {
       if ((tries[i].k - rule.best) * (tries[j].k - rule.best) < 0 && Math.abs(tries[i].L - tries[j].L) < 1e-9) { pair = [i, j]; break; }
     }
-    if (pair) out.push('<b>Tries ' + (pair[0] + 1) + ' and ' + (pair[1] + 1) + ' gave the same loss</b> (' + fmt(tries[pair[0]].k) + ' and ' + fmt(tries[pair[1]].k) + '). This bowl is the same shape on both sides, so the bottom is exactly halfway between them: ' + fmt((tries[pair[0]].k + tries[pair[1]].k) / 2) + '.');
-    else out.push('<b>A shortcut for next time:</b> this bowl is the same shape on both sides. If two settings ever give you the same loss, the bottom is exactly halfway between them.');
-    out.push('<b>Did equal moves of the knob give unequal changes in the loss?</b> They should have. The rule has a square in it, so the loss is a bowl: steep far from the bottom, nearly flat close to it.');
-    out.push('<b>The lowest loss here is ' + rule.floor + ', not 0.</b> A machine can be as good as it can be and still not be perfect.');
-    out.push('Your best try was <b>' + fmt(best.k) + '</b> (loss ' + fmt(best.L) + '), ' + fmt(Math.abs(best.k - rule.best)) + ' away from the true best, in ' + tries.length + ' tries.');
-    return '<ul><li>' + out.join('</li><li>') + '</li></ul>';
+    if (pair) ev.push([pair[1] + 1, '<b>Tries ' + (pair[0] + 1) + ' and ' + (pair[1] + 1) + ' gave the same loss</b> (' + fmt(tries[pair[0]].k) + ' and ' + fmt(tries[pair[1]].k) + '). This bowl is the same shape on both sides, so the bottom is exactly halfway between them: ' + fmt((tries[pair[0]].k + tries[pair[1]].k) / 2) + '.']);
+    ev.sort(function (p, q) { return p[0] - q[0]; });
+    var mine = ev.map(function (e) { return e[1]; });
+    if (tries.length >= 4) {
+      var steps = []; for (i = 1; i < tries.length; i++) steps.push(Math.abs(tries[i].k - tries[i - 1].k));
+      var h = Math.floor(steps.length / 2), early = avg(steps.slice(0, h)), late = avg(steps.slice(h));
+      var list = steps.length <= 10 ? 'Your jumps, in order, were ' + steps.map(fmt).join(', ') + '.' : 'Your jumps averaged about ' + fmt(early) + ' in the first half of your tries and about ' + fmt(late) + ' in the second half.';
+      if (late < early * 0.6) mine.push('<b>Your jumps got smaller as you got closer.</b> ' + list + ' Real training runs usually do the same: the steps shrink towards the end.');
+    }
+    var left = tries.some(function (t) { return t.k < rule.best; }), right = tries.some(function (t) { return t.k > rule.best; });
+    if (left && right) mine.push('<b>You looked on both sides of the bottom.</b> That is how you can know it is the bottom and not just a good spot on a slope.');
+    mine.push('Your best try was <b>' + fmt(best.k) + '</b> (loss ' + fmt(best.L) + '), ' + fmt(Math.abs(best.k - rule.best)) + ' away from the true best, in ' + tries.length + ' tries.');
+    more.push('<b>Did equal moves of the knob give unequal changes in the loss?</b> They should have. The rule has a square in it, so the loss is a bowl: steep far from the bottom, nearly flat close to it.');
+    more.push('<b>The lowest loss here is ' + rule.floor + ', not 0.</b> A machine can be as good as it can be and still not be perfect.');
+    if (!pair) more.push('<b>A shortcut for next time:</b> this bowl is the same shape on both sides. If two settings ever give you the same loss, the bottom is exactly halfway between them.');
+    return { mine: ul(mine), more: ul(more) };
   }
   function plot() {
     var W = 640, H = 240, pad = 34, maxL = 0, k, s = '';
@@ -152,6 +152,7 @@
     s += '<line x1="' + pad + '" y1="' + (H - pad) + '" x2="' + (W - pad) + '" y2="' + (H - pad) + '" stroke="var(--line-2,#bbb)"/>';
     for (k = 0; k <= 20; k += 5) s += '<text x="' + x(k) + '" y="' + (H - pad + 16) + '" text-anchor="middle" font-size="12" fill="var(--text-2,#666)">' + k + '</text>';
     s += '<text x="' + (W / 2) + '" y="' + (H - 4) + '" text-anchor="middle" font-size="12" fill="var(--text-2,#666)">knob</text>';
+    s += '<text transform="rotate(-90 11 ' + (H / 2) + ')" x="11" y="' + (H / 2) + '" text-anchor="middle" font-size="12" fill="var(--text-2,#666)">loss (how wrong)</text>';
     s += '<path d="' + d + '" fill="none" stroke="var(--chart-1,#c8842a)" stroke-width="2"/>';
     tries.forEach(function (t, i) {
       s += '<circle cx="' + x(t.k).toFixed(1) + '" cy="' + y(t.L).toFixed(1) + '" r="4" fill="var(--chart-2,#7a6bd1)"/>';
@@ -162,9 +163,11 @@
   function reveal() {
     $('ask').classList.add('hide'); $('play').classList.add('hide');
     $('rule').innerHTML = 'The rule was: <b>loss = ' + rule.steep + ' × (knob − ' + rule.best + ')² + ' + rule.floor + '</b>. The best setting was <b>' + rule.best + '</b>.';
-    $('names').innerHTML = '<p><b>What you just did has names:</b></p>' + names() +
-      '<p class="small">You were doing by hand what a learning machine does millions of times. It cannot see the rule either. It finds which way is downhill for every one of its knobs, takes a small step that way, and repeats. The method is called gradient descent. (You found the slope by trying a setting and looking. A real machine has millions of knobs and works out all their slopes at once by calculation.)</p>' +
-      '<p class="small"><b>One thing this game changes.</b> You played two parts at once: the knob, and the hand that turns it. You saw the loss and chose each step. A real model in training does neither. It only makes its guess. The scoring and the nudging are done to it by the training procedure, and it is never shown the number.</p>';
+    var nm = names();
+    $('names').innerHTML = '<p><b>What happened in your game, and what it is called:</b></p>' + nm.mine +
+      '<p class="small"><b>One thing this game changes.</b> You played two parts at once: the knob, and the hand that turns it. You saw the loss and chose each step. A real model in training does neither. It only makes its guess. The scoring and the nudging are done to it by the training procedure, and it is never shown the number.</p>' +
+      '<details><summary><b>Tell me more</b></summary>' + nm.more +
+      '<p class="small">You were doing by hand what a learning machine does millions of times. It cannot see the rule either. It finds which way is downhill for every one of its knobs, takes a small step that way, and repeats. The method is called gradient descent. (You found the slope by trying a setting and looking. A real machine has millions of knobs and works out all their slopes at once by calculation.)</p></details>';
     plot(); $('end').classList.remove('hide');
   }
   $('set').onclick = setKnob; $('done').onclick = finish; $('reveal').onclick = reveal; $('again').onclick = newRule;
